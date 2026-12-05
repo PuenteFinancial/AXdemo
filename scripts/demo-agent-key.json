@@ -1,0 +1,17 @@
+{
+  "_warning": "TEST KEY FOR THE DEMO AGENT ONLY. It is public on purpose so anyone can run scripts/agent-sim.mjs. Never use it for anything real.",
+  "signatureAgent": "https://demo-agent.example",
+  "keyid": "zrT9Yg8Oi7nczQVB6g3Re6FBvFFkabOiFNivX1AupvA",
+  "privateJwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "bVONRH6w2JDV6jD2YIt_h2MaCEj8e5K2rNB_257umEU",
+    "d": "VYRT4q7hRGsmJlRuxFW3npavqGuRC8JLUNiYAgZy4bc"
+  },
+  "publicJwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "bVONRH6w2JDV6jD2YIt_h2MaCEj8e5K2rNB_257umEU",
+    "kid": "zrT9Yg8Oi7nczQVB6g3Re6FBvFFkabOiFNivX1AupvA"
+  }
+}
