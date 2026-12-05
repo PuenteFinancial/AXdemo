@@ -1,0 +1,34 @@
+{
+  "name": "axdemo",
+  "version": "1.0.0",
+  "description": "Demo: agent gateway in front of a fictional renters-insurance quote flow",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "agent-sim": "node scripts/agent-sim.mjs",
+    "test": "node scripts/agent-sim.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/puentefinancial/axdemo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/puentefinancial/axdemo/issues"
+  },
+  "homepage": "https://github.com/puentefinancial/axdemo#readme",
+  "dependencies": {
+    "jose": "^6.2.19",
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}
