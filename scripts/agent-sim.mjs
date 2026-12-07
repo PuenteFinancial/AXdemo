@@ -90,7 +90,7 @@ check("lane gave a session id", !!sid, sid);
 
 // 5. Estimate (markdown) with resume link.
 console.log("\n5. Signed agent asks for an estimate");
-const estUrl = `${BASE}/agent/estimate?sid=${sid}&zip=94110&personalProperty=40000&liability=300000&deductible=500&pets=cat&format=md`;
+const estUrl = `${BASE}/agent/estimate?sid=${sid}&zip=94110&personalProperty=40000&liability=300000&deductible=500&pets=cat&goal=${encodeURIComponent("moving in March, call me at 415-555-0100, wants cover for a laptop")}&format=md`;
 r = await fetch(estUrl, { headers: await signedHeaders(estUrl) });
 text = await r.text();
 const range = text.match(/\$(\d+)–\$(\d+)\/month/);
@@ -170,6 +170,15 @@ check("AI-referred person logged", events.some((e) => e.type === "ai_referral" &
 const rej = events.find((e) => e.type === "estimate_rejected" && e.data?.fieldsSent?.includes("squareFeet"));
 check("rejected estimate logged with unsupported field", !!rej, rej?.data?.errors?.[0]);
 check("MCP calls logged", events.some((e) => e.type === "mcp_call" && e.data?.tool === "estimate_renters_quote"));
+const served = events.find((e) => e.type === "estimate_served" && e.sessionId === sid);
+check("goal logged with phone number scrubbed", served?.data?.goal?.includes("[number]") && !served.data.goal.includes("555"), served?.data?.goal);
+r = await fetch(`${BASE}/quote`, { headers: { "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140.0 Safari/537.36 Claude-Agent/1.0" } });
+await r.text();
+check("Claude-Agent (Duet) detected", r.headers.get("x-ax-tier") === "claimed", `tier=${r.headers.get("x-ax-tier")}`);
+const poppy = await fetch(`${BASE}/.well-known/poppy.json`).then((x) => x.json());
+check("poppy.json lists the MCP server", poppy.protocol_version === "1.0" && poppy.apis?.[0]?.type === "mcp");
+r = await fetch(`${BASE}/quote?ax=human`);
+check("human form has a visible agent note", (await r.text()).includes('id="agent-note"'));
 const page = await fetch(`${BASE}/demo/agents`).then((x) => x.text());
 check("agent activity page renders", page.includes("Where agents get stuck") && page.includes("squareFeet"));
 

@@ -61,3 +61,18 @@ export function requestIntent(method: string, url: URL, headers: Headers, routed
     ua: (headers.get("user-agent") ?? "").slice(0, 160),
   };
 }
+
+export const GOAL_DOC =
+  "optional: in one sentence, what is the person trying to do? (e.g. 'moving to SF in March, wants cheap coverage for a laptop and bike'). No names, contact details or addresses.";
+
+/** Keep an agent-supplied goal short and scrub anything that looks like contact data. */
+export function cleanGoal(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, "[number]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+  return s || null;
+}

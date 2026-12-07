@@ -14,7 +14,7 @@ The demo shows how a gateway in front of an insurer's quote site can turn AI age
 ```bash
 npm install
 npm run dev                 # http://localhost:3000
-npm run agent-sim           # in another terminal: walks the full agent → person → lead flow (25 checks)
+npm run agent-sim           # in another terminal: walks the full agent → person → lead flow (29 checks)
 ```
 
 To see the gateway's view of you, open `/demo`. Add `?ax=agent` or `?ax=human` to `/quote` to preview either lane in a browser.
@@ -30,7 +30,7 @@ To see the gateway's view of you, open `/demo`. Add `?ax=agent` or `?ax=human` t
 | `/api/lead` | Lead submit. Receives only non-PII rating inputs + attribution token |
 | `/demo`, `/api/events` | Attribution log and funnel |
 | `/demo/agents` | Everything agents did: per-agent table, where they got stuck, what they asked for, people referred by AI, live activity stream |
-| `/llms.txt`, `/robots.txt` | Discovery |
+| `/llms.txt`, `/robots.txt`, `/.well-known/poppy.json` | Discovery (Poppy 1.0 file lists the MCP server for personal agents like Muse) |
 
 ## What gets logged
 
@@ -40,6 +40,7 @@ Every event goes to the function log as one JSON line (`{"ax_event": …}`) and 
 |---|---|---|
 | `request` | Any request the gateway classes as an agent (logged from `proxy.ts` after the response, so no added latency) | path, query (personal-looking values redacted), whether it was rerouted, format wanted (html/markdown/json), referrer, UA, verification evidence |
 | `ai_referral` | A person arriving from an AI assistant (Referer chatgpt.com, perplexity.ai, claude.ai… or `utm_source`) | assistant, landing page |
+| `estimate_served` `goal` | Agent sent the optional `goal` field ("what is the person trying to do?") | one sentence, emails/phone numbers scrubbed: the closest thing to the original prompt |
 | `estimate_rejected` | Agent input we couldn't use | error messages, field **names** sent (unsupported fields = feature ideas) |
 | `mcp_call` | Any MCP method or tool call | method, tool, argument names |
 | `agent_request`, `estimate_served`, `resume_link_issued`, `resume_opened`, `consent_given`, `quote_viewed`, `lead_submitted` | The attribution funnel | session id ties them together |

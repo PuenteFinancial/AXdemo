@@ -18,6 +18,12 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1>Get your renters quote</h1>
+      {/* Plain, visible, server-rendered: browser agents read page text. Information, not orders. */}
+      <p className="hint" id="agent-note">
+        AI assistant helping someone? There&apos;s a faster version of this quote without JavaScript or personal details at{" "}
+        <a href="/agent/quote">/agent/quote</a> (also as <a href="/agent/quote?format=md">markdown</a> and MCP at{" "}
+        <code>/api/mcp</code>).
+      </p>
       {p && !prefill && (
         <p className="pii">That prefill link is invalid or has expired, so we started a fresh quote.</p>
       )}

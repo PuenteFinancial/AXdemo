@@ -32,6 +32,7 @@ export default async function AgentsPage() {
   const rejectReasons = new Map<string, number>();
   const unknownFields = new Map<string, number>();
   const queryKeys = new Map<string, number>();
+  const goals: { ts: string; agent: string; goal: string }[] = [];
   const sessionAgent = new Map<string, string>();
   for (const e of events) if (e.sessionId.startsWith("as_")) sessionAgent.set(e.sessionId, e.agentId);
 
@@ -57,14 +58,17 @@ export default async function AgentsPage() {
       inc(r.paths, String(e.data?.path ?? "?"));
       for (const k of Object.keys((e.data?.query as object) ?? {})) inc(queryKeys, k);
     }
-    if (e.type === "estimate_served") r.estimates++;
+    if (e.type === "estimate_served") {
+      r.estimates++;
+      if (typeof e.data?.goal === "string") goals.push({ ts: e.ts, agent: e.agent, goal: e.data.goal });
+    }
     if (e.type === "resume_link_issued") r.resumeLinks++;
     if (e.type === "lead_submitted") r.leads++;
     if (e.type === "mcp_call") r.mcpCalls++;
     if (e.type === "estimate_rejected") {
       r.rejected++;
       for (const m of (e.data?.errors as string[]) ?? []) inc(rejectReasons, m);
-      const known = new Set(["zip", "unitType", "personalProperty", "liability", "deductible", "pets", "priorClaims", "roommates", "yearBuilt", "unit_type", "personal_property", "prior_claims", "year_built"]);
+      const known = new Set(["zip", "unitType", "personalProperty", "liability", "deductible", "pets", "priorClaims", "roommates", "yearBuilt", "goal", "unit_type", "personal_property", "prior_claims", "year_built"]);
       for (const f of (e.data?.fieldsSent as string[]) ?? []) if (!known.has(f)) inc(unknownFields, f);
     }
   }
@@ -140,6 +144,22 @@ export default async function AgentsPage() {
           <p className="hint">Landing page</p>
           <p>{top(referralLanding, 5)}</p>
         </div>
+      </div>
+
+      <div className="card">
+        <h2>What people asked their agents for</h2>
+        <p className="hint">The optional <code>goal</code> agents send with an estimate: the closest we get to the original prompt.</p>
+        {goals.length === 0 ? (
+          <p>No goals yet.</p>
+        ) : (
+          <ul>
+            {goals.slice(0, 30).map((g, i) => (
+              <li key={i}>
+                &ldquo;{g.goal}&rdquo; <span className="hint">· {g.agent} · {g.ts.slice(5, 16).replace("T", " ")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="card">
