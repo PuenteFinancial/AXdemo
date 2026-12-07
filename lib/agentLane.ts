@@ -38,6 +38,14 @@ export interface EstimateResult {
   verification: { tier: string; method: string; agent: string; note: string };
 }
 
+/** Anything calling the JSON API or MCP is software, even without agent signals. */
+export function asApiClient(verdict: AgentVerdict, channel: Channel): AgentVerdict {
+  if (verdict.tier === "human" && (channel === "json" || channel === "mcp")) {
+    return { ...verdict, tier: "claimed", method: "none", agent: "Unidentified API client", agentId: "unknown" };
+  }
+  return verdict;
+}
+
 export function newSessionId() {
   return randomId("as");
 }
@@ -49,10 +57,7 @@ export async function runEstimate(
   channel: Channel,
   sessionId?: string,
 ): Promise<EstimateResult> {
-  // Anything calling the JSON API or MCP is software, even without agent signals.
-  if (verdict.tier === "human" && (channel === "json" || channel === "mcp")) {
-    verdict = { ...verdict, tier: "claimed", method: "none", agent: "Unidentified API client", agentId: "unknown" };
-  }
+  verdict = asApiClient(verdict, channel);
   const sid = sessionId && /^as_[\w-]{6,40}$/.test(sessionId) ? sessionId : newSessionId();
   const est = estimate(inputs);
   const now = Math.floor(Date.now() / 1000);
@@ -254,4 +259,20 @@ export function errorBody(format: "html" | "markdown" | "json", errors: string[]
   if (format === "json") return { body: JSON.stringify({ demo: true, error: "invalid_input", errors, docs: `${origin}/agent/quote?format=md` }), type: "application/json" };
   if (format === "markdown") return { body: `# Can't estimate yet\n\n${errors.map((e) => `- ${e}`).join("\n")}\n\nSee ${origin}/agent/quote?format=md\n`, type: "text/markdown; charset=utf-8" };
   return { body: htmlPage("Can't estimate yet", `<h1>Can't estimate yet</h1><ul>${errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul><p><a href="${origin}/agent/quote">Back</a></p>`, origin), type: "text/html; charset=utf-8" };
+}
+
+/** Record input we couldn't use: the clearest signal of what agents try that we don't support. */
+export async function logRejected(verdict: AgentVerdict, channel: Channel, errors: string[], src: Record<string, unknown>, sid?: unknown) {
+  verdict = asApiClient(verdict, channel);
+  await logEvent({
+    type: "estimate_rejected",
+    sessionId: typeof sid === "string" ? sid : "-",
+    agentId: verdict.agentId,
+    agent: verdict.agent,
+    tier: verdict.tier,
+    method: verdict.method,
+    channel,
+    // Field names only: values could hold personal data.
+    data: { errors, fieldsSent: Object.keys(src).slice(0, 30) },
+  });
 }

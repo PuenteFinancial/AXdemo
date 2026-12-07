@@ -1,5 +1,5 @@
 import { verdictFrom, publicOrigin } from "@/lib/verdict";
-import { pickFormat, runEstimate, estimateHtml, estimateMarkdown, errorBody } from "@/lib/agentLane";
+import { pickFormat, runEstimate, estimateHtml, estimateMarkdown, errorBody, logRejected } from "@/lib/agentLane";
 import { parseInputs } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,7 @@ async function handle(req: Request, src: Record<string, unknown>) {
   const { format: _f, sid, ...rest } = src as Record<string, unknown> & { format?: unknown; sid?: unknown };
   const parsed = parseInputs(rest);
   if (!parsed.ok) {
+    await logRejected(verdictFrom(req), format, parsed.errors, rest, sid);
     const e = errorBody(format, parsed.errors, origin);
     return new Response(e.body, { status: 400, headers: { "content-type": e.type } });
   }

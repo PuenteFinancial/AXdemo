@@ -8,7 +8,7 @@
  * and portable to a Worker. Swap for @modelcontextprotocol/sdk when it grows.
  */
 import { verdictFrom, publicOrigin } from "@/lib/verdict";
-import { runEstimate, DEMO_NOTICE, estimateMarkdown } from "@/lib/agentLane";
+import { runEstimate, DEMO_NOTICE, estimateMarkdown, logRejected, asApiClient } from "@/lib/agentLane";
 import { parseInputs, FIELD_DOCS } from "@/lib/pricing";
 import { logEvent } from "@/lib/store";
 
@@ -56,9 +56,16 @@ async function handleOne(msg: Rpc, req: Request): Promise<object | null> {
   const fail = (code: number, message: string) => ({ jsonrpc: "2.0", id: msg.id ?? null, error: { code, message } });
   if (msg.id === undefined) return null; // notification
 
+  const v = asApiClient(verdictFrom(req), "mcp");
+  if (msg.method !== "initialize") {
+    await logEvent({
+      type: "mcp_call", sessionId: "mcp", agentId: v.agentId, agent: v.agent, tier: v.tier, method: v.method, channel: "mcp",
+      data: { rpc: msg.method, tool: msg.params?.name ?? null, argKeys: Object.keys((msg.params?.arguments ?? {}) as object) },
+    });
+  }
+
   switch (msg.method) {
     case "initialize": {
-      const v = verdictFrom(req);
       const asked = String(msg.params?.protocolVersion ?? "");
       await logEvent({ type: "agent_request", sessionId: "mcp", agentId: v.agentId, agent: v.agent, tier: v.tier, method: v.method, channel: "mcp", data: { client: msg.params?.clientInfo } });
       return reply({
@@ -80,6 +87,7 @@ async function handleOne(msg: Rpc, req: Request): Promise<object | null> {
       }
       if (name !== "estimate_renters_quote") return fail(-32602, `Unknown tool ${String(name)}`);
       const parsed = parseInputs(args);
+      if (!parsed.ok) await logRejected(v, "mcp", parsed.errors, args);
       if (!parsed.ok) return reply({ isError: true, content: [{ type: "text", text: parsed.errors.join("\n") }] });
       const r = await runEstimate(parsed.inputs, verdictFrom(req), publicOrigin(req), "mcp");
       return reply({ content: [{ type: "text", text: estimateMarkdown(r) }], structuredContent: r });

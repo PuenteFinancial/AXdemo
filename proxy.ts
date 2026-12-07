@@ -11,11 +11,13 @@
  * move to a Cloudflare Worker in front of a real insurer's site unchanged.
  * Only this file is Next.js-specific.
  */
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextRequest, type NextFetchEvent } from "next/server";
 import { classify, isAgent } from "./gateway/classify";
 import { encodeVerdict, publicOrigin, VERDICT_HEADER } from "./lib/verdict";
+import { logEvent } from "./lib/store";
+import { requestIntent, aiReferralSource } from "./lib/intent";
 
-export async function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest, event: NextFetchEvent) {
   const fwd = new Headers(req.headers);
   for (const k of [...fwd.keys()]) if (k.startsWith("x-ax-")) fwd.delete(k);
 
@@ -33,12 +35,31 @@ export async function proxy(req: NextRequest) {
   const treatAsAgent = force === "agent" || (force !== "human" && (isAgent(verdict) || wantsMarkdown));
 
   let res: NextResponse;
+  let routedTo: string | null = null;
   if (treatAsAgent && (url.pathname === "/quote" || url.pathname === "/quote/")) {
     const dest = url.clone();
-    dest.pathname = "/agent/quote";
+    dest.pathname = routedTo = "/agent/quote";
     res = NextResponse.rewrite(dest, { request: { headers: fwd } });
   } else {
     res = NextResponse.next({ request: { headers: fwd } });
+  }
+
+  // Log every agent request, and every person an AI assistant sent here.
+  // Runs after the response is sent (waitUntil), so it adds no latency.
+  const aiSource = aiReferralSource(req.headers, url);
+  if (isAgent(verdict) || aiSource) {
+    const v = isAgent(verdict) ? verdict : null;
+    event.waitUntil(
+      logEvent({
+        type: v ? "request" : "ai_referral",
+        sessionId: url.searchParams.get("sid") ?? "-",
+        agentId: v ? verdict.agentId : `referral:${aiSource}`,
+        agent: v ? verdict.agent : `Person referred by ${aiSource}`,
+        tier: verdict.tier,
+        method: verdict.method,
+        data: { ...requestIntent(req.method, url, req.headers, routedTo), aiSource, evidence: verdict.evidence },
+      }),
+    );
   }
 
   // Visible in devtools / curl -i, handy for the demo.

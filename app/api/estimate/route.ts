@@ -1,6 +1,6 @@
 /** JSON API for agents: POST {"zip":"94110", ...} or GET ?zip=94110 */
 import { verdictFrom, publicOrigin } from "@/lib/verdict";
-import { runEstimate, DEMO_NOTICE } from "@/lib/agentLane";
+import { runEstimate, DEMO_NOTICE, logRejected } from "@/lib/agentLane";
 import { parseInputs, FIELD_DOCS } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +11,7 @@ async function handle(req: Request, src: Record<string, unknown>) {
     return Response.json({ demo: true, notice: DEMO_NOTICE, usage: "POST JSON with these fields (or GET with query params)", fields: FIELD_DOCS });
   }
   const parsed = parseInputs(rest);
+  if (!parsed.ok) await logRejected(verdictFrom(req), "json", parsed.errors, rest, sid);
   if (!parsed.ok) return Response.json({ demo: true, error: "invalid_input", errors: parsed.errors, fields: FIELD_DOCS }, { status: 400 });
   const r = await runEstimate(parsed.inputs, verdictFrom(req), publicOrigin(req), "json", typeof sid === "string" ? sid : undefined);
   return Response.json(r, { headers: { "cache-control": "no-store" } });
