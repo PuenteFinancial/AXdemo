@@ -75,7 +75,8 @@ export default async function DemoPage() {
         </div>
         <p className="hint">
           Storage: {storageMode() === "memory" ? "in memory (resets on restart; on Vercel each instance keeps its own)" : "Upstash Redis"}.{" "}
-          Raw events: <Link href="/api/events">/api/events</Link>
+          Raw events: <Link href="/api/events">/api/events</Link> · Everything agents did:{" "}
+          <Link href="/demo/agents">agent activity</Link>
         </p>
         {rows.length === 0 ? (
           <p>No agent sessions yet. Run <code>npm run agent-sim</code> or fetch <code>/agent/quote</code> with an agent.</p>

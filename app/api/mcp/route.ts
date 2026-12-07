@@ -8,8 +8,9 @@
  * and portable to a Worker. Swap for @modelcontextprotocol/sdk when it grows.
  */
 import { verdictFrom, publicOrigin } from "@/lib/verdict";
-import { runEstimate, DEMO_NOTICE, estimateMarkdown } from "@/lib/agentLane";
+import { runEstimate, DEMO_NOTICE, estimateMarkdown, logRejected, asApiClient } from "@/lib/agentLane";
 import { parseInputs, FIELD_DOCS } from "@/lib/pricing";
+import { cleanGoal, GOAL_DOC } from "@/lib/intent";
 import { logEvent } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ const TOOLS = [
         pets: { type: "string", enum: ["none", "cat", "dog"] },
         priorClaims: { type: "integer", minimum: 0, maximum: 3 },
         roommates: { type: "integer", minimum: 0, maximum: 4 },
+        goal: { type: "string", maxLength: 300, description: GOAL_DOC },
       },
       required: ["zip"],
       additionalProperties: false,
@@ -56,9 +58,16 @@ async function handleOne(msg: Rpc, req: Request): Promise<object | null> {
   const fail = (code: number, message: string) => ({ jsonrpc: "2.0", id: msg.id ?? null, error: { code, message } });
   if (msg.id === undefined) return null; // notification
 
+  const v = asApiClient(verdictFrom(req), "mcp");
+  if (msg.method !== "initialize") {
+    await logEvent({
+      type: "mcp_call", sessionId: "mcp", agentId: v.agentId, agent: v.agent, tier: v.tier, method: v.method, channel: "mcp",
+      data: { rpc: msg.method, tool: msg.params?.name ?? null, argKeys: Object.keys((msg.params?.arguments ?? {}) as object) },
+    });
+  }
+
   switch (msg.method) {
     case "initialize": {
-      const v = verdictFrom(req);
       const asked = String(msg.params?.protocolVersion ?? "");
       await logEvent({ type: "agent_request", sessionId: "mcp", agentId: v.agentId, agent: v.agent, tier: v.tier, method: v.method, channel: "mcp", data: { client: msg.params?.clientInfo } });
       return reply({
@@ -76,12 +85,14 @@ async function handleOne(msg: Rpc, req: Request): Promise<object | null> {
       const name = msg.params?.name;
       const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
       if (name === "describe_quote_fields") {
-        return reply({ content: [{ type: "text", text: JSON.stringify({ notice: DEMO_NOTICE, fields: FIELD_DOCS }, null, 2) }] });
+        return reply({ content: [{ type: "text", text: JSON.stringify({ notice: DEMO_NOTICE, fields: { ...FIELD_DOCS, goal: GOAL_DOC } }, null, 2) }] });
       }
       if (name !== "estimate_renters_quote") return fail(-32602, `Unknown tool ${String(name)}`);
-      const parsed = parseInputs(args);
+      const { goal, ...inputArgs } = args;
+      const parsed = parseInputs(inputArgs);
+      if (!parsed.ok) await logRejected(v, "mcp", parsed.errors, args);
       if (!parsed.ok) return reply({ isError: true, content: [{ type: "text", text: parsed.errors.join("\n") }] });
-      const r = await runEstimate(parsed.inputs, verdictFrom(req), publicOrigin(req), "mcp");
+      const r = await runEstimate(parsed.inputs, verdictFrom(req), publicOrigin(req), "mcp", undefined, cleanGoal(goal));
       return reply({ content: [{ type: "text", text: estimateMarkdown(r) }], structuredContent: r });
     }
     default:

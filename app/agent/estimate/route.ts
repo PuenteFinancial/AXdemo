@@ -1,19 +1,21 @@
 import { verdictFrom, publicOrigin } from "@/lib/verdict";
-import { pickFormat, runEstimate, estimateHtml, estimateMarkdown, errorBody } from "@/lib/agentLane";
+import { pickFormat, runEstimate, estimateHtml, estimateMarkdown, errorBody, logRejected } from "@/lib/agentLane";
 import { parseInputs } from "@/lib/pricing";
+import { cleanGoal } from "@/lib/intent";
 
 export const dynamic = "force-dynamic";
 
 async function handle(req: Request, src: Record<string, unknown>) {
   const origin = publicOrigin(req);
   const format = pickFormat(req);
-  const { format: _f, sid, ...rest } = src as Record<string, unknown> & { format?: unknown; sid?: unknown };
+  const { format: _f, sid, goal, ...rest } = src as Record<string, unknown> & { format?: unknown; sid?: unknown; goal?: unknown };
   const parsed = parseInputs(rest);
   if (!parsed.ok) {
+    await logRejected(verdictFrom(req), format, parsed.errors, rest, sid);
     const e = errorBody(format, parsed.errors, origin);
     return new Response(e.body, { status: 400, headers: { "content-type": e.type } });
   }
-  const r = await runEstimate(parsed.inputs, verdictFrom(req), origin, format, typeof sid === "string" ? sid : undefined);
+  const r = await runEstimate(parsed.inputs, verdictFrom(req), origin, format, typeof sid === "string" ? sid : undefined, cleanGoal(goal));
   const h = { "cache-control": "no-store", "x-robots-tag": "noindex" };
   if (format === "json") return Response.json(r, { headers: h });
   if (format === "markdown") return new Response(estimateMarkdown(r), { headers: { ...h, "content-type": "text/markdown; charset=utf-8" } });

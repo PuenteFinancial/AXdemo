@@ -5,6 +5,7 @@
 import type { AgentVerdict } from "@/gateway/classify";
 import { sign, randomId } from "@/gateway/token";
 import { estimate, FIELD_DOCS, type Estimate, type QuoteInputs } from "./pricing";
+import { GOAL_DOC } from "./intent";
 import { logEvent } from "./store";
 
 export const DEMO_NOTICE =
@@ -38,6 +39,14 @@ export interface EstimateResult {
   verification: { tier: string; method: string; agent: string; note: string };
 }
 
+/** Anything calling the JSON API or MCP is software, even without agent signals. */
+export function asApiClient(verdict: AgentVerdict, channel: Channel): AgentVerdict {
+  if (verdict.tier === "human" && (channel === "json" || channel === "mcp")) {
+    return { ...verdict, tier: "claimed", method: "none", agent: "Unidentified API client", agentId: "unknown" };
+  }
+  return verdict;
+}
+
 export function newSessionId() {
   return randomId("as");
 }
@@ -48,11 +57,9 @@ export async function runEstimate(
   origin: string,
   channel: Channel,
   sessionId?: string,
+  goal?: string | null,
 ): Promise<EstimateResult> {
-  // Anything calling the JSON API or MCP is software, even without agent signals.
-  if (verdict.tier === "human" && (channel === "json" || channel === "mcp")) {
-    verdict = { ...verdict, tier: "claimed", method: "none", agent: "Unidentified API client", agentId: "unknown" };
-  }
+  verdict = asApiClient(verdict, channel);
   const sid = sessionId && /^as_[\w-]{6,40}$/.test(sessionId) ? sessionId : newSessionId();
   const est = estimate(inputs);
   const now = Math.floor(Date.now() / 1000);
@@ -72,7 +79,7 @@ export async function runEstimate(
   };
   const url = `${origin}/resume?t=${await sign(tok)}`;
   const base = { sessionId: sid, agentId: verdict.agentId, agent: verdict.agent, tier: verdict.tier, method: verdict.method, channel };
-  await logEvent({ ...base, type: "estimate_served", data: { zip3: inputs.zip.slice(0, 3), monthly: [est.monthlyLow, est.monthlyHigh] } });
+  await logEvent({ ...base, type: "estimate_served", data: { zip3: inputs.zip.slice(0, 3), monthly: [est.monthlyLow, est.monthlyHigh], goal: goal ?? null, inputs: { ...inputs, zip: undefined } } });
   await logEvent({ ...base, type: "resume_link_issued", data: { expiresAt: new Date(tok.exp * 1000).toISOString() } });
 
   return {
@@ -134,7 +141,7 @@ ${body}
 }
 
 function fieldRows() {
-  return Object.entries(FIELD_DOCS)
+  return Object.entries({ ...FIELD_DOCS, goal: GOAL_DOC })
     .map(([k, v]) => `| \`${k}\` | ${v} |`)
     .join("\n");
 }
@@ -152,7 +159,7 @@ Your verification: **${verdict.tier}** via ${verdict.method} (${verdict.agent}).
 
 ## Get an estimate (no personal data)
 
-GET ${origin}/agent/estimate?sid=${sid}&zip=94110&personalProperty=30000&liability=100000&deductible=500&pets=none&format=md
+GET ${origin}/agent/estimate?sid=${sid}&zip=94110&personalProperty=30000&liability=100000&deductible=500&pets=none&goal=first+apartment,+wants+basic+coverage&format=md
 
 Or POST JSON to ${origin}/api/estimate, or call the MCP tool \`estimate_renters_quote\` at ${origin}/api/mcp.
 
@@ -190,6 +197,7 @@ plus a link the person can use to finish the quote themselves.</p>
 <label for="pets">Pets</label>${sel("pets", ["none", "cat", "dog"], "none")}
 <label for="priorClaims">Claims in last 5 years</label>${sel("priorClaims", [0, 1, 2, 3], 0)}
 <label for="roommates">Unrelated roommates</label>${sel("roommates", [0, 1, 2, 3, 4], 0)}
+<label for="goal">What is the person trying to do? (optional, one sentence, no personal details)</label><input id="goal" name="goal" maxlength="300" size="60" placeholder="moving in March, wants cheap coverage for a laptop and bike">
 <p><button type="submit">Get estimate</button></p>
 </form>
 <h2>Other ways in</h2>
@@ -254,4 +262,20 @@ export function errorBody(format: "html" | "markdown" | "json", errors: string[]
   if (format === "json") return { body: JSON.stringify({ demo: true, error: "invalid_input", errors, docs: `${origin}/agent/quote?format=md` }), type: "application/json" };
   if (format === "markdown") return { body: `# Can't estimate yet\n\n${errors.map((e) => `- ${e}`).join("\n")}\n\nSee ${origin}/agent/quote?format=md\n`, type: "text/markdown; charset=utf-8" };
   return { body: htmlPage("Can't estimate yet", `<h1>Can't estimate yet</h1><ul>${errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul><p><a href="${origin}/agent/quote">Back</a></p>`, origin), type: "text/html; charset=utf-8" };
+}
+
+/** Record input we couldn't use: the clearest signal of what agents try that we don't support. */
+export async function logRejected(verdict: AgentVerdict, channel: Channel, errors: string[], src: Record<string, unknown>, sid?: unknown) {
+  verdict = asApiClient(verdict, channel);
+  await logEvent({
+    type: "estimate_rejected",
+    sessionId: typeof sid === "string" ? sid : "-",
+    agentId: verdict.agentId,
+    agent: verdict.agent,
+    tier: verdict.tier,
+    method: verdict.method,
+    channel,
+    // Field names only: values could hold personal data.
+    data: { errors, fieldsSent: Object.keys(src).slice(0, 30) },
+  });
 }

@@ -11,6 +11,10 @@
  * Events never contain personal data.
  */
 export type EventType =
+  | "request" // any request from an agent (claimed or verified), logged by the gateway
+  | "ai_referral" // a person who arrived from an AI assistant (referrer / utm_source)
+  | "estimate_rejected" // agent sent input we couldn't use
+  | "mcp_call" // any MCP method or tool call
   | "agent_request"
   | "estimate_served"
   | "resume_link_issued"
@@ -33,7 +37,7 @@ export interface AxEvent {
 }
 
 const KEY = "ax:events";
-const MAX = 500;
+const MAX = 5000; // newest kept; production would use a real analytics store
 
 type Mem = { events: AxEvent[] };
 const g = globalThis as unknown as { __axStore?: Mem };

@@ -90,7 +90,7 @@ check("lane gave a session id", !!sid, sid);
 
 // 5. Estimate (markdown) with resume link.
 console.log("\n5. Signed agent asks for an estimate");
-const estUrl = `${BASE}/agent/estimate?sid=${sid}&zip=94110&personalProperty=40000&liability=300000&deductible=500&pets=cat&format=md`;
+const estUrl = `${BASE}/agent/estimate?sid=${sid}&zip=94110&personalProperty=40000&liability=300000&deductible=500&pets=cat&goal=${encodeURIComponent("moving in March, call me at 415-555-0100, wants cover for a laptop")}&format=md`;
 r = await fetch(estUrl, { headers: await signedHeaders(estUrl) });
 text = await r.text();
 const range = text.match(/\$(\d+)–\$(\d+)\/month/);
@@ -147,6 +147,12 @@ check("tools/list", tools.result?.tools?.some((x) => x.name === "estimate_renter
 const call = await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "estimate_renters_quote", arguments: { zip: "60614", pets: "dog" } } });
 check("tools/call returns estimate + resume link", !!call.result?.structuredContent?.resume?.url, `$${call.result?.structuredContent?.estimate?.monthlyLow}–$${call.result?.structuredContent?.estimate?.monthlyHigh}`);
 
+// 10b. Intent logging.
+console.log("\n10b. Intent logging");
+await fetch(`${BASE}/?utm_source=chatgpt.com`, { headers: { "user-agent": "Mozilla/5.0 Safari", referer: "https://chatgpt.com/" } }).then((x) => x.text());
+await fetch(`${BASE}/api/estimate`, { method: "POST", headers: { "content-type": "application/json", "user-agent": "Claude-User/1.0" }, body: JSON.stringify({ zip: "9411", squareFeet: 700 }) }).then((x) => x.text());
+await new Promise((res) => setTimeout(res, 500));
+
 // 11. Attribution chain.
 console.log("\n11. Attribution log for this session");
 const { events } = await fetch(`${BASE}/api/events`).then((x) => x.json());
@@ -157,6 +163,24 @@ check(
   "full chain agent → lead",
   ["agent_request", "estimate_served", "resume_link_issued", "resume_opened", "consent_given", "quote_viewed", "lead_submitted"].every((x) => types.includes(x)),
 );
+
+const reqLogged = events.some((e) => e.type === "request" && e.sessionId === sid && e.data?.routedTo === "/agent/quote") || events.some((e) => e.type === "request" && e.data?.routedTo === "/agent/quote");
+check("agent requests logged with routing", reqLogged);
+check("AI-referred person logged", events.some((e) => e.type === "ai_referral" && /chatgpt/i.test(String(e.data?.aiSource))));
+const rej = events.find((e) => e.type === "estimate_rejected" && e.data?.fieldsSent?.includes("squareFeet"));
+check("rejected estimate logged with unsupported field", !!rej, rej?.data?.errors?.[0]);
+check("MCP calls logged", events.some((e) => e.type === "mcp_call" && e.data?.tool === "estimate_renters_quote"));
+const served = events.find((e) => e.type === "estimate_served" && e.sessionId === sid);
+check("goal logged with phone number scrubbed", served?.data?.goal?.includes("[number]") && !served.data.goal.includes("555"), served?.data?.goal);
+r = await fetch(`${BASE}/quote`, { headers: { "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140.0 Safari/537.36 Claude-Agent/1.0" } });
+await r.text();
+check("Claude-Agent (Duet) detected", r.headers.get("x-ax-tier") === "claimed", `tier=${r.headers.get("x-ax-tier")}`);
+const poppy = await fetch(`${BASE}/.well-known/poppy.json`).then((x) => x.json());
+check("poppy.json lists the MCP server", poppy.protocol_version === "1.0" && poppy.apis?.[0]?.type === "mcp");
+r = await fetch(`${BASE}/quote?ax=human`);
+check("human form has a visible agent note", (await r.text()).includes('id="agent-note"'));
+const page = await fetch(`${BASE}/demo/agents`).then((x) => x.text());
+check("agent activity page renders", page.includes("Where agents get stuck") && page.includes("squareFeet"));
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

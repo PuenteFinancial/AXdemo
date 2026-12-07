@@ -25,6 +25,9 @@ export const BOTS: BotDef[] = [
   { id: "chatgpt-user", name: "ChatGPT-User", operator: "OpenAI", purpose: "user-fetch", ua: /ChatGPT-User/i, rangesUrl: "https://openai.com/chatgpt-user.json" },
   { id: "oai-searchbot", name: "OAI-SearchBot", operator: "OpenAI", purpose: "search", ua: /OAI-SearchBot/i, rangesUrl: "https://openai.com/searchbot.json" },
   { id: "gptbot", name: "GPTBot", operator: "OpenAI", purpose: "training", ua: /GPTBot/i, rangesUrl: "https://openai.com/gptbot.json" },
+  // Duet and other Claude browser agents: a normal browser UA containing a Claude-Agent token.
+  // Anthropic lists IPs at claude.com/.well-known/sail, a draft format we don't parse yet (UA-only for now).
+  { id: "claude-agent", name: "Claude-Agent (Duet)", operator: "Anthropic", purpose: "browser-agent", ua: /Claude-Agent/i },
   { id: "claude-user", name: "Claude-User", operator: "Anthropic", purpose: "user-fetch", ua: /Claude-User/i },
   { id: "claude-searchbot", name: "Claude-SearchBot", operator: "Anthropic", purpose: "search", ua: /Claude-SearchBot/i },
   { id: "claudebot", name: "ClaudeBot", operator: "Anthropic", purpose: "training", ua: /ClaudeBot/i },
